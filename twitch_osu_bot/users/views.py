@@ -17,13 +17,24 @@ class UserDetailView(LoginRequiredMixin, DetailView):
 
     def get_object(self):
         # Only get the User record for the user making the request
-        user = User.objects.get(username=self.request.user.username)
+        user = User.objects.select_related("twitch_user").get(
+            username=self.request.user.username
+        )
         try:
-            twitch_user = TwitchUser.objects.get(user=user)
+            twitch_user = user.twitch_user
         except ObjectDoesNotExist:
             twitch_user = TwitchUser.update_or_create(user)
         BotOptions.objects.get_or_create(twitch_user=twitch_user)
         return user
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Twitch display names can differ from channel logins.
+        account = self.object.socialaccount_set.filter(
+            provider="twitch", uid=str(self.object.twitch_user.twitch_id)
+        ).first()
+        context["twitch_login"] = account.extra_data.get("login") if account else None
+        return context
 
 
 class UserRedirectView(LoginRequiredMixin, RedirectView):
